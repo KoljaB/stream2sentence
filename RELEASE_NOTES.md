@@ -1,5 +1,12 @@
-# stream2sentence 1.1.4
+# stream2sentence 1.2.0
 
+- fragment and sentence delimiters now work in every supported script: each listed mark also stands for its forms in other scripts (`,` adds `，` `、` `،`; `.` adds `。` `．` `｡`; `!` `?` `:` `;` add their fullwidth and Arabic forms; `…` adds `⋯` `‥`; `-` or any dash adds `—` `–` `―`), so callers that pass western marks also cut Chinese, Japanese and Arabic-script text
+- new exports `FRAGMENT_DELIMITERS` and `SENTENCE_DELIMITERS`, now the defaults of `sentence_fragment_delimiters` and `full_sentence_delimiters`, and `expand_delimiters(s)`, which shows what a delimiter string stands for
+- dashes: a spaced en dash is a break, while ranges (`10–20`), minus signs and compounds are not; doubled CJK dashes are one break
+- an ellipsis (`...`, `…`, `……`) is a break whatever follows; `…?` stays together
+- a word ending in an accented letter (`problème.`, `schön.`) is no longer taken for an abbreviation
+- an ordinal with a period (`am 3. Mai`) stays in its sentence in languages that write ordinals so
+- closing quotes after a sentence end in German and French style stay with their sentence; a comma inside quotes keeps its closing quote; a comma after a time is a break; a fragment of punctuation only is never released
 - a dotted initialism used as an adjective no longer ends its sentence: an office holder after it (`a U.S. Senator`, `the U.N. Envoy`, `E.U. Commissioner`) and any initialism after a word that needs a noun (`a`, `an`, `another`, `any`, `each`, `every`, `former`, `no`) stay in the sentence; `He lives in the U.S. It is large.` still splits
 
 # stream2sentence 1.1.3
