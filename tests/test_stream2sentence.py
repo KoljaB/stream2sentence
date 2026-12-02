@@ -534,9 +534,14 @@ class TestSentenceGenerator(unittest.TestCase):
         self.assertQuickYieldSentences(text, expected)
 
     def test_quick_yield_does_not_split_time(self):
+        # The colon inside the time is never a cut; the comma after the time
+        # is a real pause and is decided by the next character (a digit
+        # would make it a decimal comma, "12:30,5").
         text = "Meet me at 10:30, okay?"
-        expected = ["Meet me at 10:30, okay?"]
+        expected = ["Meet me at 10:30,", "okay?"]
         self.assertQuickYieldSentences(text, expected)
+        self.assertQuickYieldSentences("Meet me at 10:30 okay?", ["Meet me at 10:30 okay?"])
+        self.assertQuickYieldSentences("The lap took 1:12,5 minutes.", ["The lap took 1:12,5 minutes."])
 
     def test_quick_yield_does_not_split_currency_amounts(self):
         cases = [
@@ -668,12 +673,18 @@ class TestSentenceGenerator(unittest.TestCase):
             "اس سڑک کی لمبائی ہے سو میٹر۔",
         )
         for first in first_sentences:
-            expected = [first, "پھر وہ گھر چلا گیا۔"]
+            sentences = [first, "پھر وہ گھر چلا گیا۔"]
             for quick_yield in (False, True):
+                expected = sentences
+                if quick_yield and "،" in first:
+                    # The Arabic comma is a default fragment delimiter, so the
+                    # quick first fragment ends at the first comma.
+                    head, tail = first.split("،", 1)
+                    expected = [head + "،", tail.strip(), sentences[1]]
                 with self.subTest(first=first, quick_yield=quick_yield):
                     self.assertEqual(
                         list(generate_sentences(
-                            list(" ".join(expected)),
+                            list(" ".join(sentences)),
                             language="ur",
                             quick_yield_single_sentence_fragment=quick_yield,
                         )),

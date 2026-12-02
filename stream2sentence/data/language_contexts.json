@@ -1136,6 +1136,7 @@
       ]
     },
     "de": {
+      "ordinal_period": true,
       "aliases": [
         "german",
         "deutsch",
@@ -1455,6 +1456,7 @@
       ]
     },
     "tr": {
+      "ordinal_period": true,
       "aliases": [
         "turkish",
         "türkçe"
@@ -1736,6 +1738,7 @@
       ]
     },
     "pl": {
+      "ordinal_period": true,
       "aliases": [
         "polish",
         "polski"
@@ -1858,6 +1861,7 @@
       ]
     },
     "da": {
+      "ordinal_period": true,
       "aliases": [
         "danish",
         "dansk"
@@ -1912,6 +1916,7 @@
       ]
     },
     "no": {
+      "ordinal_period": true,
       "aliases": [
         "norwegian",
         "norsk",
@@ -1969,6 +1974,7 @@
       ]
     },
     "fi": {
+      "ordinal_period": true,
       "aliases": [
         "finnish",
         "suomi"
@@ -2013,6 +2019,7 @@
       ]
     },
     "cs": {
+      "ordinal_period": true,
       "aliases": [
         "czech",
         "čeština",
@@ -2068,6 +2075,7 @@
       ]
     },
     "sk": {
+      "ordinal_period": true,
       "aliases": [
         "slovak",
         "slovakian",
@@ -2116,6 +2124,7 @@
       ]
     },
     "hu": {
+      "ordinal_period": true,
       "aliases": [
         "hungarian",
         "magyar"
@@ -2593,6 +2602,7 @@
       ]
     },
     "sr": {
+      "ordinal_period": true,
       "aliases": [
         "serbian",
         "српски"
@@ -2651,6 +2661,7 @@
       ]
     },
     "hr": {
+      "ordinal_period": true,
       "aliases": [
         "croatian",
         "hrvatski"
@@ -2688,6 +2699,7 @@
       ]
     },
     "sl": {
+      "ordinal_period": true,
       "aliases": [
         "slovenian",
         "slovene",
