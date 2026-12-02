@@ -25,7 +25,16 @@ from typing import (
 
 import emoji
 
-from stream2sentence.quick_yield_boundary import HOLD, REJECT, SPLIT, get_boundary_detector
+from stream2sentence.quick_yield_boundary import (
+    FRAGMENT_DELIMITERS,
+    HOLD,
+    REJECT,
+    SENTENCE_DELIMITERS,
+    SPLIT,
+    expand_delimiters,
+    get_boundary_detector,
+    terminal_run_end,
+)
 
 current_tokenizer = "rule-based"
 current_language = "en"
@@ -33,8 +42,8 @@ _stanza_pipelines = {}
 _stanza_lock = threading.Lock()
 nltk_initialized = False
 
-_QUICK_YIELD_TERMINATORS = ".?!。！？؟।۔"
-_RULE_BASED_SENTENCE_TERMINATORS = frozenset(".?!。！？؟।۔")
+_QUICK_YIELD_TERMINATORS = ".?!。！？؟।۔．｡﹗﹖…⋯‥"
+_RULE_BASED_SENTENCE_TERMINATORS = frozenset(".?!。！？؟।۔．｡﹗﹖")
 
 _CJK_CLOSING_MARKS = "」』）】〕》〉"
 _QUICK_YIELD_CLOSING_MARKS = "\"')]}”’»›" + _CJK_CLOSING_MARKS
@@ -279,7 +288,6 @@ def _rule_based_tokenize_sentences(
 ) -> list[str]:
     detector = get_boundary_detector(language, never_split_numbers)
     sentence_terminators = _RULE_BASED_SENTENCE_TERMINATORS
-    closing_marks = _QUICK_YIELD_CLOSING_MARKS
     sentences = []
     start = 0
     index = 0
@@ -297,11 +305,7 @@ def _rule_based_tokenize_sentences(
             index += 1
             continue
 
-        end = index + 1
-        while end < len(text) and text[end] in sentence_terminators:
-            end += 1
-        while end < len(text) and text[end] in closing_marks:
-            end += 1
+        end, _settled = terminal_run_end(text, index)
 
         sentence = text[start:end].strip()
         if sentence:
@@ -455,8 +459,8 @@ async def generate_sentences_async(
     tokenizer: str = "rule-based",
     language: str = "en",
     log_characters: bool = False,
-    sentence_fragment_delimiters: str = ".?!;:,\n…)]}。！？؟।۔-",
-    full_sentence_delimiters: str = ".?!\n…。！？؟।۔",
+    sentence_fragment_delimiters: str = FRAGMENT_DELIMITERS,
+    full_sentence_delimiters: str = SENTENCE_DELIMITERS,
     force_first_fragment_after_words=30,
     filter_first_non_alnum_characters: bool = False,
     debug=False,
@@ -525,9 +529,13 @@ async def generate_sentences_async(
         log_characters (bool): If True, logs each character to the console as
           they are processed.
         sentence_fragment_delimiters (str): A string of characters that are
-          considered sentence fragment delimiters. Default is ".?!;:,\n…)]}。！？؟।۔-".
+          considered sentence fragment delimiters. Default is
+          stream2sentence.FRAGMENT_DELIMITERS (every script's marks). Each
+          listed mark also enables its other scripts' forms: "," adds
+          "，" "、" "،", "." adds "。" "．", "-" adds the dashes "—" "–" "―".
         full_sentence_delimiters (str): A string of characters that are
-          considered full sentence delimiters. Default is ".?!\n…。！？؟।۔".
+          considered full sentence delimiters. Default is
+          stream2sentence.SENTENCE_DELIMITERS; expanded the same way.
         force_first_fragment_after_words (int): The number of words after
           which the first sentence fragment is forced to be yielded.
           Default is 30 words.
@@ -659,8 +667,8 @@ class SentenceSplitter:
         tokenizer: str = "rule-based",
         language: str = "en",
         log_characters: bool = False,
-        sentence_fragment_delimiters: str = ".?!;:,\n…)]}。！？؟।۔-",
-        full_sentence_delimiters: str = ".?!\n…。！？؟।۔",
+        sentence_fragment_delimiters: str = FRAGMENT_DELIMITERS,
+        full_sentence_delimiters: str = SENTENCE_DELIMITERS,
         force_first_fragment_after_words=30,
         filter_first_non_alnum_characters: bool = False,
         debug=False,
@@ -720,9 +728,13 @@ class SentenceSplitter:
             log_characters (bool): If True, logs each character to the console as
             they are processed.
             sentence_fragment_delimiters (str): A string of characters that are
-            considered sentence fragment delimiters. Default is ".?!;:,\n…)]}。！？؟।۔-".
+            considered sentence fragment delimiters. Default is
+          stream2sentence.FRAGMENT_DELIMITERS (every script's marks). Each
+          listed mark also enables its other scripts' forms: "," adds
+          "，" "、" "،", "." adds "。" "．", "-" adds the dashes "—" "–" "―".
             full_sentence_delimiters (str): A string of characters that are
-            considered full sentence delimiters. Default is ".?!\n…。！？؟।۔".
+            considered full sentence delimiters. Default is
+          stream2sentence.SENTENCE_DELIMITERS; expanded the same way.
             force_first_fragment_after_words (int): The number of words after
             which the first sentence fragment is forced to be yielded.
             Default is 30 words.
@@ -795,8 +807,10 @@ class SentenceSplitter:
             never_split_numbers,
         )
         self.log_characters = log_characters
-        self.sentence_fragment_delimiters = sentence_fragment_delimiters
-        self.full_sentence_delimiters = full_sentence_delimiters
+        # Each listed mark also stands for its other scripts' forms
+        # ("," for "，" and "、"; "-" for the dashes "—" "–" "―").
+        self.sentence_fragment_delimiters = expand_delimiters(sentence_fragment_delimiters)
+        self.full_sentence_delimiters = expand_delimiters(full_sentence_delimiters)
         self.force_first_fragment_after_words = force_first_fragment_after_words
         self.fragment_lookahead_words = fragment_lookahead_words
         self.filter_first_non_alnum_characters = filter_first_non_alnum_characters
@@ -915,6 +929,11 @@ class SentenceSplitter:
         self._available_run_quick_yield_allowed = allowed
         return allowed
 
+    def _has_speakable_text(self, boundary_end=None):
+        """A fragment of punctuation only (", —" then "—", "……") is never released."""
+        text = self.buffer if boundary_end is None else self.buffer[:boundary_end + 1]
+        return any(char.isalnum() for char in text)
+
     def _too_short_for_later_fragment(self, boundary_position):
         """True when a cut at this mark would be an early cut inside a later sentence.
 
@@ -929,13 +948,12 @@ class SentenceSplitter:
         )
 
     def _quick_yield_boundary_end(self, boundary_position):
-        boundary_end = boundary_position
         if self._is_quick_yield_terminal(boundary_position):
-            while (
-                boundary_end + 1 < len(self.buffer)
-                and self.buffer[boundary_end + 1] in _QUICK_YIELD_TERMINATORS
-            ):
-                boundary_end += 1
+            # The run with its closing quotes; a quote whose role is not yet
+            # known counts as part of it, so the cut waits for the next char.
+            end, _settled = terminal_run_end(self.buffer, boundary_position)
+            return end - 1
+        boundary_end = boundary_position
         while (
             boundary_end + 1 < len(self.buffer)
             and self.buffer[boundary_end + 1] in _QUICK_YIELD_CLOSING_MARKS
@@ -963,6 +981,8 @@ class SentenceSplitter:
         if boundary_end + 1 <= self.minimum_first_fragment_length:
             return
         if self._too_short_for_later_fragment(boundary_position):
+            return
+        if not self._has_speakable_text(boundary_end):
             return
 
         if self.buffer[boundary_position] in self.full_sentence_delimiters:
@@ -1185,6 +1205,8 @@ class SentenceSplitter:
                                 boundary_position
                             ):
                                 action = REJECT
+                            if action == SPLIT and not self._has_speakable_text(boundary_end):
+                                action = REJECT
                             if action == SPLIT:
                                 if self.fragment_lookahead_words > 0:
                                     self._remember_quick_yield_boundary(
@@ -1256,6 +1278,8 @@ class SentenceSplitter:
                                 continue
                             if self._is_quick_yield_pre_terminal_closing_mark(boundary_position):
                                 self.pending_quick_yield_boundary = boundary_position
+                                continue
+                            if not self._has_speakable_text():
                                 continue
 
                             if self.fragment_lookahead_words > 0:

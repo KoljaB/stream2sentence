@@ -14,7 +14,108 @@ REJECT = "reject"
 
 _OPENING_MARKS = "\"'([{“‘«‹「『（【〔《〈"
 _CLOSING_MARKS = "\"')]}”’»›」』）】〕》〉"
-_TERMINAL_MARKS = ".?!？"
+_TERMINAL_MARKS = ".?!？！。．｡…⋯‥﹗﹖؟।۔"
+
+# Punctuation per writing system. These tables describe scripts, not words:
+# each row holds the forms one mark takes in Latin, CJK fullwidth, small form
+# and Arabic script text.
+DELIMITER_CLASSES = (
+    ",，、،﹐﹑",
+    ";；؛﹔",
+    ":：﹕",
+    ".。．｡",
+    "!！﹗",
+    "?？﹖؟",
+    "…⋯‥",
+)
+# Dashes used as punctuation: em dash, en dash, horizontal bar (ja "――").
+DASH_MARKS = "—–―"
+ELLIPSIS_MARKS = "…⋯‥"
+# Every mark the detector can judge, for any of the supported scripts.
+FRAGMENT_DELIMITERS = ".?!;:,\n…)]}。！？，、；：．｡⋯‥﹐﹑﹔﹕﹗﹖؟،؛।۔-—–―"
+SENTENCE_DELIMITERS = ".?!\n…。！？．｡⋯‥﹗﹖؟।۔"
+
+
+def expand_delimiters(delimiters):
+    """Add the other scripts' forms of each listed mark.
+
+    Listing "," also enables "，" "、" "،"; "." enables "。" "．" "｡"; "-" or
+    any dash enables all dashes "—" "–" "―" (but a dash does not enable the
+    hyphen "-"). Callers that list the western marks therefore also cut
+    Chinese, Japanese and Arabic-script text; the detector judges each mark.
+    """
+    if delimiters is None:
+        return delimiters
+    result = list(dict.fromkeys(delimiters))
+    present = set(result)
+    for marks in DELIMITER_CLASSES:
+        if present.intersection(marks):
+            result.extend(mark for mark in marks if mark not in present)
+            present.update(marks)
+    if present.intersection(DASH_MARKS + "-"):
+        result.extend(mark for mark in DASH_MARKS if mark not in present)
+        present.update(DASH_MARKS)
+    return "".join(result)
+
+
+def _is_alphabet_letter(char):
+    """A letter or mark of a cased alphabet that writes words with spaces."""
+    if unicodedata.category(char).startswith("M"):
+        return True
+    return char.isalpha() and unicodedata.name(char, "").startswith(
+        ("LATIN", "GREEK", "CYRILLIC", "ARMENIAN", "GEORGIAN")
+    )
+
+
+def _is_wide(char):
+    """True for East Asian wide or fullwidth characters (Han, kana, Hangul)."""
+    return unicodedata.east_asian_width(char) in ("W", "F")
+
+
+def _is_quote_closer_candidate(char):
+    # Unicode initial (Pi) and final (Pf) quotation marks: “ ” ‘ ’ « » ‹ ›.
+    # Which one closes depends on the language (German „…“ and »…«), so the
+    # neighbouring characters decide, not the mark alone.
+    return unicodedata.category(char) in ("Pi", "Pf")
+
+
+def terminal_run_end(text, index):
+    """End (exclusive) of the terminal run starting at text[index].
+
+    Absorbs following terminal marks ("?!", "……", "..."), closing brackets
+    and quotes. A quote mark of category Pi/Pf right after the run closes
+    the sentence unless a letter or digit follows it without a space (then
+    it opens the next sentence, as "。“你好"). A final quote after one
+    horizontal space (French "demain. »") is absorbed when it is followed by
+    a space, punctuation or the end. Returns (end, settled); settled is
+    False when the text ends where the run could still continue.
+    """
+    length = len(text)
+    end = index + 1
+    while end < length and text[end] in _TERMINAL_MARKS:
+        end += 1
+    while end < length:
+        char = text[end]
+        if char in _CLOSING_MARKS:
+            end += 1
+            continue
+        if _is_quote_closer_candidate(char):
+            if end + 1 >= length:
+                return end + 1, False
+            if text[end + 1].isalnum():
+                return end, True
+            end += 1
+            continue
+        if char.isspace() and char != "\n" and end + 1 < length:
+            after = text[end + 1]
+            if unicodedata.category(after) == "Pf" or after in "»”’›":
+                if end + 2 >= length:
+                    return end + 2, False
+                if not text[end + 2].isalnum():
+                    end += 2
+                    continue
+        break
+    return end, end < length
 
 _EN_AMBIGUOUS_ABBREVIATIONS = {
     "a.d.",
@@ -1209,6 +1310,7 @@ def _language_detector_config(language):
         language,
         tuple(sorted(set(abbreviations), key=len, reverse=True)),
         frozenset(generic.get("currency_symbols", [])),
+        bool(language_context.get("ordinal_period", False)),
     )
 
 
@@ -1221,7 +1323,8 @@ class QuickYieldBoundaryDetector:
     """Decides if a fragment delimiter is safe to yield immediately."""
 
     def __init__(self, language="en", never_split_numbers=False):
-        self.language, self.abbreviations, self.currency_symbols = _language_detector_config(language)
+        (self.language, self.abbreviations, self.currency_symbols,
+         self.ordinal_period) = _language_detector_config(language)
         self.never_split_numbers = never_split_numbers
 
     def classify(self, buffer, delimiter_index, next_char=None, *, allow_terminal_end=False):
@@ -1230,19 +1333,31 @@ class QuickYieldBoundaryDetector:
         # hold is relaxed; abbreviation, number, URL, and name guards remain.
         delimiter = buffer[delimiter_index]
 
-        if delimiter == "\u3002":
+        if delimiter in "\u3002\uff0e\uff61":
             return self._classify_ideographic_full_stop(
                 buffer, delimiter_index, next_char, allow_terminal_end
             )
 
-        if delimiter in "\n\uff01":
+        if delimiter in "\n\uff01\ufe57":
             return SPLIT
 
         if delimiter == "!":
             return self._classify_exclamation_mark(buffer, delimiter_index, allow_terminal_end)
 
-        if delimiter in "?\uff1f":
+        if delimiter in "?\uff1f\ufe56":
             return self._classify_question_mark(buffer, delimiter_index, next_char, allow_terminal_end)
+
+        if delimiter in ELLIPSIS_MARKS:
+            return self._classify_ellipsis(buffer, delimiter_index, delimiter_index, allow_terminal_end)
+
+        if delimiter in DASH_MARKS:
+            return self._classify_dash(buffer, delimiter_index, next_char)
+
+        if delimiter in "\uff0c\ufe50":
+            return self._classify_wide_number_separator(buffer, delimiter_index, next_char)
+
+        if delimiter in "\uff1a\ufe55":
+            return self._classify_wide_number_separator(buffer, delimiter_index, next_char)
 
         if delimiter in ")]}":
             return REJECT if self._closes_bracketed_value(buffer, delimiter_index) else SPLIT
@@ -1323,7 +1438,105 @@ class QuickYieldBoundaryDetector:
             return REJECT
         return SPLIT
 
+    def _classify_ellipsis(self, buffer, run_start, delimiter_index, allow_terminal_end):
+        """An ellipsis ("…", "……", "...") is a pause whatever follows it.
+
+        Decided once the character after the whole run (with "?!" and
+        closing quotes) is known: one character of lookahead.
+        """
+        end, _settled = terminal_run_end(buffer, delimiter_index)
+        if end >= len(buffer):
+            return SPLIT if allow_terminal_end else HOLD
+        after = buffer[end]
+        if after.isspace():
+            return SPLIT
+        previous = buffer[run_start - 1] if run_start > 0 else ""
+        # "1…10", "1...5": a range between numbers.
+        if previous.isdigit() and after.isdigit():
+            return REJECT
+        # ASCII dots glued between ASCII token characters ("a...b").
+        if (buffer[delimiter_index] == "." and previous.isascii() and previous.isalnum()
+                and after.isascii() and self._continues_token(after)):
+            return REJECT
+        return SPLIT
+
+    def _classify_dash(self, buffer, delimiter_index, next_char):
+        """Em dash, en dash and horizontal bar used as punctuation.
+
+        An em dash or bar after Latin or Cyrillic text is decided at once.
+        After a digit, after a CJK character (where the dash is written
+        doubled, "——"), after another dash, and for every en dash, the next
+        character decides: an en dash between non-space characters is a
+        range or a compound ("10–20", "Berlin–Paris"), before a digit it is
+        a range or a minus ("–3").
+        """
+        delimiter = buffer[delimiter_index]
+        previous = buffer[delimiter_index - 1] if delimiter_index > 0 else ""
+        if next_char is None:
+            if (delimiter == "–" or previous.isdigit()
+                    or (previous and (previous in DASH_MARKS or _is_wide(previous)))):
+                return HOLD
+            return SPLIT
+        if next_char in DASH_MARKS:
+            return REJECT
+        if delimiter == "–":
+            if next_char.isdigit():
+                return REJECT
+            if previous and not previous.isspace() and not next_char.isspace():
+                return REJECT
+            return SPLIT
+        if previous.isdigit() and next_char.isdigit():
+            return REJECT
+        return SPLIT
+
+    def _classify_wide_number_separator(self, buffer, delimiter_index, next_char):
+        """Fullwidth comma and colon: a break unless between digits ("１，０００", "10：30")."""
+        previous = buffer[delimiter_index - 1] if delimiter_index > 0 else ""
+        if previous.isdigit():
+            if next_char is None:
+                return HOLD
+            if next_char.isdigit():
+                return REJECT
+        return SPLIT
+
+    def _ellipsis_run_start(self, buffer, delimiter_index):
+        """Start of a run of three or more periods containing delimiter_index, else None."""
+        start = delimiter_index
+        while start > 0 and buffer[start - 1] == ".":
+            start -= 1
+        end = delimiter_index
+        while end + 1 < len(buffer) and buffer[end + 1] == ".":
+            end += 1
+        return start if end - start + 1 >= 3 else None
+
+    def _classify_ordinal_number(self, buffer, delimiter_index, token):
+        """German-style ordinal "am 3. Mai": number + period + space + word.
+
+        In languages that write ordinals with a period, a short bare number
+        before a period followed by a word is far more often an ordinal than
+        a sentence end; the capital letter of the next word cannot tell them
+        apart (German nouns are capitalised). Not cutting costs one later
+        cut at most; cutting inside a date is a wrong break.
+        """
+        digits = token[:-1].lstrip(_OPENING_MARKS)
+        if not (digits.isdigit() and len(digits) <= 3):
+            return None
+        index = delimiter_index + 1
+        if index >= len(buffer):
+            return None
+        if not buffer[index].isspace():
+            return None
+        while index < len(buffer) and buffer[index].isspace():
+            index += 1
+        if index >= len(buffer):
+            return HOLD
+        return REJECT if buffer[index].isalpha() else None
+
     def _classify_period(self, buffer, delimiter_index, next_char, allow_terminal_end=False):
+        run_start = self._ellipsis_run_start(buffer, delimiter_index)
+        if run_start is not None:
+            return self._classify_ellipsis(buffer, run_start, delimiter_index, allow_terminal_end)
+
         left = buffer[: delimiter_index + 1]
         abbreviation = self._matching_abbreviation(left)
         if abbreviation:
@@ -1334,6 +1547,10 @@ class QuickYieldBoundaryDetector:
             return REJECT
 
         token = self._current_token(left)
+        if self.ordinal_period:
+            ordinal_action = self._classify_ordinal_number(buffer, delimiter_index, token)
+            if ordinal_action is not None:
+                return ordinal_action
         if (allow_terminal_end
                 and token[:-1].lstrip("+-").replace(".", "").replace(",", "").isdigit()):
             # At a snapshot boundary, a numeric dot may still continue a
@@ -1381,11 +1598,7 @@ class QuickYieldBoundaryDetector:
         return REJECT if self._continues_token(next_char) else SPLIT
 
     def _classify_terminal_continuation(self, buffer, delimiter_index, allow_terminal_end=False):
-        index = delimiter_index + 1
-        while index < len(buffer) and buffer[index] in _TERMINAL_MARKS:
-            index += 1
-        while index < len(buffer) and buffer[index] in _CLOSING_MARKS:
-            index += 1
+        index, _settled = terminal_run_end(buffer, delimiter_index)
         while index < len(buffer) and buffer[index].isspace():
             index += 1
 
@@ -1424,13 +1637,23 @@ class QuickYieldBoundaryDetector:
             return REJECT
 
         if previous and previous.isdigit():
-            if ":" in self._current_token(buffer[:delimiter_index]):
-                return REJECT
             if next_char is None:
                 return HOLD
             return REJECT if next_char.isdigit() else SPLIT
 
+        # Inside quotes a closing mark may follow ("Well," he said): wait one
+        # character so the closer stays with this fragment.
+        if next_char is None and self._has_quote_mark(buffer, delimiter_index):
+            return HOLD
+
         return SPLIT
+
+    @staticmethod
+    def _has_quote_mark(buffer, delimiter_index):
+        return any(
+            char == '"' or char in "„「『" or unicodedata.category(char) in ("Pi", "Pf")
+            for char in buffer[:delimiter_index]
+        )
 
     def _classify_colon(self, buffer, delimiter_index, next_char):
         previous = self._previous_char(buffer, delimiter_index)
@@ -1467,7 +1690,11 @@ class QuickYieldBoundaryDetector:
             if abbreviation in _EN_AMBIGUOUS_ABBREVIATIONS and previous.isdigit():
                 return abbreviation
 
-            if abbreviation.isascii() and not previous.isascii():
+            # An ASCII abbreviation glued to CJK or other non-Latin text
+            # ("价格No."), but never the tail of a word with an accented
+            # letter ("problème." is not "me.", "schön." is not "n.").
+            if (abbreviation.isascii() and not previous.isascii()
+                    and not _is_alphabet_letter(previous)):
                 return abbreviation
 
         return None

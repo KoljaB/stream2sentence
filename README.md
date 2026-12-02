@@ -264,15 +264,16 @@ These parameters control how quickly and frequently the generator yields sentenc
   - Useful for debugging or monitoring real-time processing.
   - Default: False
 
-- `sentence_fragment_delimiters: str = ".?!;:,\n…)]}。！？؟।۔-"`
+- `sentence_fragment_delimiters: str = FRAGMENT_DELIMITERS`
   - Characters considered as potential sentence fragment delimiters.
   - Used for quick yielding of sentence fragments.
-  - Default: ".?!;:,\n…)]}。！？؟।۔-"
+  - Default: `stream2sentence.FRAGMENT_DELIMITERS`, the marks of every supported script (Latin, CJK fullwidth, Arabic, Devanagari, dashes).
+  - Each listed mark also enables its other scripts' forms: `,` adds `，` `、` `،`; `.` adds `。` `．`; `!` `?` `:` `;` add their fullwidth forms; `…` adds `⋯` `‥`; `-` or any dash adds `—` `–` `―`. `stream2sentence.expand_delimiters(s)` shows the result. The boundary detector decides from the neighbouring characters whether each mark is a break (`3,5`, `10:30`, `10–20`, `am 3. Mai` are not).
 
-- `full_sentence_delimiters: str = ".?!\n…。！？؟।۔"`
+- `full_sentence_delimiters: str = SENTENCE_DELIMITERS`
   - Characters considered as full sentence delimiters.
   - Used for more definitive sentence boundary detection.
-  - Default: ".?!\n…。！？؟।۔"
+  - Default: `stream2sentence.SENTENCE_DELIMITERS` (".?!\n…。！？．｡⋯‥﹗﹖؟।۔"), expanded the same way.
 
 - `force_first_fragment_after_words: int = 30`
   - Forces the yield of the first sentence fragment after this many words.
