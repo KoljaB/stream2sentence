@@ -1,3 +1,7 @@
+# Unreleased
+
+- a dotted initialism used as an adjective no longer ends its sentence: an office holder after it (`a U.S. Senator`, `the U.N. Envoy`, `E.U. Commissioner`) and any initialism after a word that needs a noun (`a`, `an`, `another`, `any`, `each`, `every`, `former`, `no`) stay in the sentence; `He lives in the U.S. It is large.` still splits
+
 # stream2sentence 1.1.3
 
 - `minimum_later_fragment_length`: after a stream's first output, a quick fragment inside a sentence needs that many characters, so later sentences are spoken whole instead of being cut at their first comma. Off by default.

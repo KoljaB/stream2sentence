@@ -221,6 +221,42 @@ _EN_INITIALISM_CONTINUATION_WORDS = {
     "senate",
     "secretary",
     "secretary-general",
+    # Office holders and people named after the body: "a U.S. Senator", "the U.N. Envoy".
+    "ambassador",
+    "ambassadors",
+    "citizen",
+    "citizens",
+    "commissioner",
+    "commissioners",
+    "congressman",
+    "congressmen",
+    "congresswoman",
+    "congresswomen",
+    "delegate",
+    "delegates",
+    "diplomat",
+    "diplomats",
+    "envoy",
+    "envoys",
+    "official",
+    "officials",
+    "representative",
+    "representatives",
+    "senator",
+    "senators",
+}
+
+# A word that needs a noun after it. An initialism right after one of these is used as an
+# adjective ("a U.S. Senator", "no U.N. Resolution"), so its last dot cannot end the sentence.
+_EN_NOUN_REQUIRING_WORDS = {
+    "a",
+    "an",
+    "another",
+    "any",
+    "each",
+    "every",
+    "former",
+    "no",
 }
 
 _EN_INITIALISM_CONTINUATION_FIRST_WORDS = {
@@ -1485,6 +1521,10 @@ class QuickYieldBoundaryDetector:
             return HOLD
 
         folded = clean_token.casefold()
+        if abbreviation.count(".") > 1 and self._follows_noun_requiring_word(
+            buffer, delimiter_index
+        ):
+            return REJECT
         if not ended and len(folded) < 3:
             return HOLD
         if abbreviation.count(".") > 1 and not ended:
@@ -1571,6 +1611,10 @@ class QuickYieldBoundaryDetector:
         if clean_token[0].islower() or clean_token[0].isdigit():
             return REJECT
         return SPLIT
+
+    def _follows_noun_requiring_word(self, buffer, delimiter_index):
+        previous = self._previous_token_before_current(buffer[:delimiter_index + 1])
+        return previous.casefold() in _EN_NOUN_REQUIRING_WORDS
 
     def _next_token(self, buffer, delimiter_index):
         right = buffer[delimiter_index + 1:]
@@ -2393,6 +2437,8 @@ class QuickYieldBoundaryDetector:
             if len(right) > len(token) and right[len(token)] == ".":
                 return REJECT
         if current_token.count(".") > 1:
+            if self._follows_noun_requiring_word(buffer, delimiter_index):
+                return REJECT
             if self._is_capitalized_strong_sentence_starter(clean_token):
                 return SPLIT
             return REJECT
