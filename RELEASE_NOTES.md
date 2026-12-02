@@ -1,4 +1,4 @@
-# Unreleased
+# stream2sentence 1.1.4
 
 - a dotted initialism used as an adjective no longer ends its sentence: an office holder after it (`a U.S. Senator`, `the U.N. Envoy`, `E.U. Commissioner`) and any initialism after a word that needs a noun (`a`, `an`, `another`, `any`, `each`, `every`, `former`, `no`) stay in the sentence; `He lives in the U.S. It is large.` still splits
 
