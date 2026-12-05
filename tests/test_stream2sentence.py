@@ -584,6 +584,62 @@ class TestSentenceGenerator(unittest.TestCase):
             ["He was paid in Rp.", "Then he left."],
         )
 
+    def test_quick_yield_keeps_turkish_company_suffixes_together(self):
+        cases = [
+            "ABC Gıda Ltd. Şti. ile sözleşme imzalandı.",
+            "ABC GIDA LTD. ŞTİ. ile sözleşme imzalandı.",
+            "ABC Gıda San. ve Tic. A.Ş. ile görüştük.",
+            "XYZ Tekstil Tic. Ltd. Şti. adına ödeme yapıldı.",
+            "Ödeme XYZ TEKSTİL TİC. A.Ş. hesabına yapıldı.",
+        ]
+        for text in cases:
+            with self.subTest(text=text):
+                self.assertQuickYieldSingleSentence(text, language="tr")
+                self.assertStreamedTurkishSentences(text, [text])
+
+        # a capitalised word that is not a company suffix still starts a new sentence
+        self.assertQuickYieldSentences(
+            "Ürünler ABC Ltd. Yarın teslim edilecek.",
+            ["Ürünler ABC Ltd.", "Yarın teslim edilecek."],
+            language="tr",
+        )
+
+    def test_quick_yield_matches_turkish_abbreviations_with_dotted_capital_i(self):
+        # str.casefold() turns "İ" into "i" + U+0307, so upper-case abbreviations with
+        # "İ" did not match the abbreviation list ("NİS." for "Nis.", "BİNB." for "Binb.")
+        cases = [
+            ("15 NİS. 2025 tarihinde ödendi. Teşekkürler.", ["15 NİS. 2025 tarihinde ödendi.", "Teşekkürler."]),
+            ("15 Nis. 2025 tarihinde ödendi. Teşekkürler.", ["15 Nis. 2025 tarihinde ödendi.", "Teşekkürler."]),
+            ("BİNB. Ali Kaya geldi. Toplantı başladı.", ["BİNB. Ali Kaya geldi.", "Toplantı başladı."]),
+            ("3 EKİ. 2025 tarihinde ödendi. Teşekkürler.", ["3 EKİ. 2025 tarihinde ödendi.", "Teşekkürler."]),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertQuickYieldSentences(text, expected, language="tr")
+                self.assertStreamedTurkishSentences(text, expected)
+
+        # an upper-case word with "İ" that is not an abbreviation still ends the sentence
+        for text, expected in [
+            ("PARA GELDİ. Teşekkürler.", ["PARA GELDİ.", "Teşekkürler."]),
+            ("İŞLEM TAMAM. İyi günler.", ["İŞLEM TAMAM.", "İyi günler."]),
+        ]:
+            with self.subTest(text=text):
+                self.assertQuickYieldSentences(text, expected, language="tr")
+                self.assertStreamedTurkishSentences(text, expected)
+
+    def assertStreamedTurkishSentences(self, text, expected):
+        # one character at a time, as an LLM stream arrives
+        self.assertEqual(
+            list(generate_sentences(
+                list(text),
+                tokenizer="rule-based",
+                language="tr",
+                minimum_sentence_length=1,
+                minimum_first_fragment_length=1,
+            )),
+            expected,
+        )
+
     def test_quick_yield_does_not_split_numeric_formats(self):
         cases = [
             "The value is 1,234,567 units today.",

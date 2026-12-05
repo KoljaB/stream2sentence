@@ -1135,7 +1135,9 @@ _EN_COMPANY_SUFFIX_ABBREVIATIONS = {
     "plc.",
     "pte.",
     "pty.",
+    "san.",
     "sdn.",
+    "tic.",
 }
 
 _EN_COMPANY_SUFFIX_CONTINUATIONS = {
@@ -1154,6 +1156,9 @@ _EN_COMPANY_SUFFIX_CONTINUATIONS = {
     "ltd",
     "partner",
     "plc",
+    # Turkish: "Ltd. Şti.", "San. ve Tic. A.Ş.", "Tic. Ltd. Şti."
+    "a.ş",
+    "şti",
 }
 
 _EN_STRONG_SENTENCE_STARTERS = {
@@ -1290,6 +1295,12 @@ _EN_PUNCTUATED_NAME_CONTINUATIONS = {
 _LANGUAGE_CONTEXTS = None
 
 
+def _casefold(text):
+    # str.casefold() turns Turkish "İ" into "i" + U+0307 (combining dot above),
+    # so "NİS." or "ŞTİ." would not match "nis." or "şti". Drop the dot.
+    return text.casefold().replace("i\u0307", "i")
+
+
 def _load_language_contexts():
     global _LANGUAGE_CONTEXTS
     if _LANGUAGE_CONTEXTS is None:
@@ -1316,7 +1327,7 @@ def _is_mark(char):
 
 
 def _keep_english_abbreviation(abbreviation):
-    abbreviation = abbreviation.casefold()
+    abbreviation = _casefold(abbreviation)
     if abbreviation in {"ok.", "okay."}:
         return False
     if abbreviation in _EN_EXTRA_ABBREVIATIONS:
@@ -1334,7 +1345,7 @@ def _language_detector_config(language):
     language_context = contexts["languages"][language]
 
     abbreviations = generic.get("abbreviations", []) + language_context.get("abbreviations", [])
-    abbreviations = [abbreviation.casefold() for abbreviation in abbreviations]
+    abbreviations = [_casefold(abbreviation) for abbreviation in abbreviations]
     if language == "en":
         abbreviations.extend(_EN_EXTRA_ABBREVIATIONS)
         abbreviations = [
@@ -1650,9 +1661,9 @@ class QuickYieldBoundaryDetector:
         if self.language != "en":
             return SPLIT
 
-        key = self._current_token(buffer[:delimiter_index + 1]).strip(
+        key = _casefold(self._current_token(buffer[:delimiter_index + 1]).strip(
             _OPENING_MARKS + _CLOSING_MARKS + ".,;:"
-        ).casefold()
+        ))
         continuations = _EN_PUNCTUATED_NAME_CONTINUATIONS.get(key)
         if not continuations:
             return SPLIT
@@ -1662,9 +1673,9 @@ class QuickYieldBoundaryDetector:
             return HOLD
 
         clean_token = token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?")
-        if not ended and clean_token.casefold() not in continuations:
+        if not ended and _casefold(clean_token) not in continuations:
             return HOLD
-        return REJECT if clean_token.casefold() in continuations else SPLIT
+        return REJECT if _casefold(clean_token) in continuations else SPLIT
 
     def _classify_comma(self, buffer, delimiter_index, next_char):
         previous = self._previous_char(buffer, delimiter_index)
@@ -1707,7 +1718,7 @@ class QuickYieldBoundaryDetector:
         return REJECT if self._continues_token(next_char) else SPLIT
 
     def _matching_abbreviation(self, text):
-        folded = text.casefold()
+        folded = _casefold(text)
         dotted_text = folded.replace("۔", ".") if self.language == "ur" else folded
         for abbreviation in self.abbreviations:
             # Normalize known multi-dot abbreviations, including mixed punctuation.
@@ -1747,7 +1758,7 @@ class QuickYieldBoundaryDetector:
         if not clean_token:
             return HOLD
 
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         if abbreviation.count(".") > 1 and self._follows_noun_requiring_word(
             buffer, delimiter_index
         ):
@@ -1841,7 +1852,7 @@ class QuickYieldBoundaryDetector:
 
     def _follows_noun_requiring_word(self, buffer, delimiter_index):
         previous = self._previous_token_before_current(buffer[:delimiter_index + 1])
-        return previous.casefold() in _EN_NOUN_REQUIRING_WORDS
+        return _casefold(previous) in _EN_NOUN_REQUIRING_WORDS
 
     def _next_token(self, buffer, delimiter_index):
         right = buffer[delimiter_index + 1:]
@@ -1904,7 +1915,7 @@ class QuickYieldBoundaryDetector:
         if self.language != "en":
             return None
 
-        folded = token.strip(_OPENING_MARKS + _CLOSING_MARKS + ",;:!?").casefold()
+        folded = _casefold(token.strip(_OPENING_MARKS + _CLOSING_MARKS + ",;:!?"))
         if not folded:
             return None
 
@@ -1991,7 +2002,7 @@ class QuickYieldBoundaryDetector:
         if not clean_token:
             return HOLD
 
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         if folded in _EN_LABEL_CHAIN_CONTINUATIONS:
             return REJECT
         if not ended and any(
@@ -2174,7 +2185,7 @@ class QuickYieldBoundaryDetector:
         if not clean_token:
             return HOLD
 
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         if not ended and (
             any(word.startswith(folded) for word in _EN_LEGAL_REPORTER_CONTINUATIONS)
             or any(char.isdigit() for char in clean_token)
@@ -2193,7 +2204,7 @@ class QuickYieldBoundaryDetector:
         if not previous:
             return False
 
-        folded = previous.casefold()
+        folded = _casefold(previous)
         if self._is_legal_volume_token(previous):
             return True
         return (
@@ -2207,7 +2218,7 @@ class QuickYieldBoundaryDetector:
         if not previous:
             return False
 
-        folded = previous.casefold()
+        folded = _casefold(previous)
         return (
             folded in _EN_LEGAL_CITATION_ABBREVIATIONS
             or folded in _EN_LEGAL_CITATION_CONTINUATIONS
@@ -2256,7 +2267,7 @@ class QuickYieldBoundaryDetector:
         if not clean_token:
             return HOLD
 
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         if not ended:
             return HOLD
         if (
@@ -2272,7 +2283,7 @@ class QuickYieldBoundaryDetector:
         if not previous:
             return False
 
-        if previous.casefold() in _EN_SCIENTIFIC_CONTEXT_EPITHETS:
+        if _casefold(previous) in _EN_SCIENTIFIC_CONTEXT_EPITHETS:
             return True
 
         return self._is_capitalized_phrase_token(previous)
@@ -2301,7 +2312,7 @@ class QuickYieldBoundaryDetector:
 
     @staticmethod
     def _normalize_phrase_token(token):
-        return token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?").casefold().replace(
+        return _casefold(token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?")).replace(
             "\u2018",
             "'",
         ).replace(
@@ -2534,7 +2545,7 @@ class QuickYieldBoundaryDetector:
         ):
             return True
 
-        folded = token.casefold()
+        folded = _casefold(token)
         if len(folded) > 1 and all(char in _ROMAN_NUMERAL_CHARS for char in folded):
             return True
 
@@ -2570,17 +2581,17 @@ class QuickYieldBoundaryDetector:
     @staticmethod
     def _is_strong_sentence_starter(token):
         token = token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?")
-        return token.casefold() in _EN_STRONG_SENTENCE_STARTERS
+        return _casefold(token) in _EN_STRONG_SENTENCE_STARTERS
 
     @staticmethod
     def _is_capitalized_strong_sentence_starter(token):
         token = token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?")
-        return token[:1].isupper() and token.casefold() in _EN_STRONG_SENTENCE_STARTERS
+        return token[:1].isupper() and _casefold(token) in _EN_STRONG_SENTENCE_STARTERS
 
     def _left_has_initials_phrase(self, buffer, delimiter_index):
         left = buffer[: delimiter_index + 1]
         tokens = [
-            token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?").casefold()
+            _casefold(token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?"))
             for token in left.split()
         ]
         tokens = [token for token in tokens if token]
@@ -2590,7 +2601,7 @@ class QuickYieldBoundaryDetector:
         )
 
     def _is_leading_time_phrase(self, buffer, delimiter_index):
-        words = buffer[:delimiter_index + 1].casefold().strip().split()
+        words = _casefold(buffer[:delimiter_index + 1]).strip().split()
         if len(words) < 3 or words[-1] not in {"a.m.", "p.m."}:
             return False
 
@@ -2629,9 +2640,9 @@ class QuickYieldBoundaryDetector:
         if lowercase_styled_action is not None:
             return lowercase_styled_action
 
-        current_key = current_token.strip(
+        current_key = _casefold(current_token.strip(
             _OPENING_MARKS + _CLOSING_MARKS
-        ).casefold()
+        ))
         legal_citation_action = self._classify_legal_citation_continuation(
             buffer,
             delimiter_index,
@@ -2690,7 +2701,7 @@ class QuickYieldBoundaryDetector:
         return SPLIT
 
     def _classify_surname_particle_continuation(self, clean_token, ended):
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         if folded in _EN_SURNAME_PARTICLES:
             return REJECT
         if any(folded.startswith(f"{particle}-") for particle in _EN_SURNAME_PARTICLES):
@@ -2707,11 +2718,11 @@ class QuickYieldBoundaryDetector:
         clean_token,
         ended,
     ):
-        current = current_token.strip(_OPENING_MARKS + _CLOSING_MARKS).casefold()
+        current = _casefold(current_token.strip(_OPENING_MARKS + _CLOSING_MARKS))
         if not self._is_single_lower_initial(current):
             return None
 
-        folded = clean_token.casefold()
+        folded = _casefold(clean_token)
         initial_continuations = _EN_LOWERCASE_STYLED_INITIAL_CONTINUATIONS.get(
             current,
             set(),
@@ -2753,9 +2764,9 @@ class QuickYieldBoundaryDetector:
         ):
             return None
 
-        previous = self._previous_token_before_current(
+        previous = _casefold(self._previous_token_before_current(
             buffer[:delimiter_index + 1]
-        ).casefold()
+        ))
         if current_token.strip(_OPENING_MARKS + _CLOSING_MARKS) == "I." and previous:
             return SPLIT
         if self._is_strong_sentence_starter(clean_token):
