@@ -1,3 +1,8 @@
+# stream2sentence 1.2.1
+
+- Turkish company names stay in one sentence: `Ltd. Şti.`, `San. ve Tic. A.Ş.` and `San. Tic. Ltd. Şti.`, in mixed and upper case; `San.` and `Tic.` are new Turkish abbreviations, and `Ltd.` before any other capitalised word still ends its sentence (#31)
+- upper-case abbreviations with a dotted capital `İ` are recognised (`NİS.`, `EKİ.`, `BİNB.`, `ŞTİ.`), so `15 NİS. 2025` stays whole like `15 Nis. 2025` (#31)
+
 # stream2sentence 1.2.0
 
 - fragment and sentence delimiters now work in every supported script: each listed mark also stands for its forms in other scripts (`,` adds `，` `、` `،`; `.` adds `。` `．` `｡`; `!` `?` `:` `;` add their fullwidth and Arabic forms; `…` adds `⋯` `‥`; `-` or any dash adds `—` `–` `―`), so callers that pass western marks also cut Chinese, Japanese and Arabic-script text
