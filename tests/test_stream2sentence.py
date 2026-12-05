@@ -691,6 +691,74 @@ class TestSentenceGenerator(unittest.TestCase):
                         expected,
                     )
 
+    def test_turkish_abbreviations_with_dotted_capital_i_keep_the_sentence(self):
+        # "İ".casefold() is "i" plus U+0307, so upper-case Turkish text such as
+        # "NİS." did not match the listed abbreviation "Nis.".
+        first_sentences = (
+            "Toplantı 15 NİS. 2025 tarihinde yapıldı.",
+            "Toplantı 15 EKİ. 2025 tarihinde yapıldı.",
+            "Komutan BİNB. Ali Kaya geldi.",
+            "Toplantı 15 Nis. 2025 tarihinde yapıldı.",
+        )
+        for first in first_sentences:
+            expected = [first, "Herkes katıldı."]
+            text = " ".join(expected)
+            for size in (1, 3, 7, len(text)):
+                for quick_yield in (False, True):
+                    with self.subTest(first=first, size=size, quick_yield=quick_yield):
+                        self.assertEqual(
+                            list(generate_sentences(
+                                chunk_text(text, size),
+                                language="tr",
+                                quick_yield_single_sentence_fragment=quick_yield,
+                            )),
+                            expected,
+                        )
+
+    def test_turkish_company_names_keep_the_sentence(self):
+        # Ltd. Şti. and San. ve Tic. A.Ş. are the legal forms of most Turkish companies.
+        first_sentences = (
+            "ABC Gıda Ltd. Şti. ile sözleşme imzalandı.",
+            "ABC GIDA LTD. ŞTİ. ile sözleşme imzalandı.",
+            "XYZ San. ve Tic. A.Ş. ile görüştük.",
+            "XYZ SAN. VE TİC. A.Ş. ile görüştük.",
+            "XYZ Tekstil San. Tic. Ltd. Şti. ile görüştük.",
+        )
+        for first in first_sentences:
+            expected = [first, "Ödeme yarın yapılacak."]
+            text = " ".join(expected)
+            for size in (1, 3, 7, len(text)):
+                for quick_yield in (False, True):
+                    with self.subTest(first=first, size=size, quick_yield=quick_yield):
+                        self.assertEqual(
+                            list(generate_sentences(
+                                chunk_text(text, size),
+                                language="tr",
+                                quick_yield_single_sentence_fragment=quick_yield,
+                            )),
+                            expected,
+                        )
+
+    def test_turkish_company_suffix_can_still_end_a_sentence(self):
+        cases = (
+            ["Sözleşmeyi imzalayan firma ABC Ltd.", "Şimdi ödeme bekleniyor."],
+            ["SÖZLEŞMEYİ İMZALAYAN FİRMA ABC LTD.", "ŞİMDİ ÖDEME BEKLENİYOR."],
+            ["Dosya hazır.", "İyi günler."],
+        )
+        for expected in cases:
+            text = " ".join(expected)
+            for size in (1, 3, 7, len(text)):
+                for quick_yield in (False, True):
+                    with self.subTest(text=text, size=size, quick_yield=quick_yield):
+                        self.assertEqual(
+                            list(generate_sentences(
+                                chunk_text(text, size),
+                                language="tr",
+                                quick_yield_single_sentence_fragment=quick_yield,
+                            )),
+                            expected,
+                        )
+
     def test_urdu_default_delimiters_yield_before_stream_end(self):
         expected = [
             "آج پاکستان میں موسم خوبصورت ہے۔",
