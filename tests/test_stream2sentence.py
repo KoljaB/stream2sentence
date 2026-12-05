@@ -759,6 +759,39 @@ class TestSentenceGenerator(unittest.TestCase):
                             expected,
                         )
 
+    def test_turkish_cases_with_minimum_sentence_length_one(self):
+        # With the default minimum lengths a short fragment such as "ABC Gıda Ltd."
+        # can be held back for being short; length 1 checks the boundary itself.
+        cases = (
+            ["ABC Gıda Ltd. Şti. ile sözleşme imzalandı."],
+            ["ABC GIDA LTD. ŞTİ. ile sözleşme imzalandı."],
+            ["ABC Gıda San. ve Tic. A.Ş. ile görüştük."],
+            ["XYZ Tekstil Tic. Ltd. Şti. adına ödeme yapıldı."],
+            ["Ödeme XYZ TEKSTİL TİC. A.Ş. hesabına yapıldı."],
+            ["15 NİS. 2025 tarihinde ödendi.", "Teşekkürler."],
+            ["BİNB. Ali Kaya geldi.", "Toplantı başladı."],
+            ["3 EKİ. 2025 tarihinde ödendi.", "Teşekkürler."],
+            ["Ürünler ABC Ltd.", "Yarın teslim edilecek."],
+            ["PARA GELDİ.", "Teşekkürler."],
+            ["İŞLEM TAMAM.", "İyi günler."],
+        )
+        for expected in cases:
+            text = " ".join(expected)
+            for size in (1, 3, len(text)):
+                for quick_yield in (False, True):
+                    with self.subTest(text=text, size=size, quick_yield=quick_yield):
+                        self.assertEqual(
+                            list(generate_sentences(
+                                chunk_text(text, size),
+                                tokenizer="rule-based",
+                                language="tr",
+                                minimum_sentence_length=1,
+                                minimum_first_fragment_length=1,
+                                quick_yield_single_sentence_fragment=quick_yield,
+                            )),
+                            expected,
+                        )
+
     def test_urdu_default_delimiters_yield_before_stream_end(self):
         expected = [
             "آج پاکستان میں موسم خوبصورت ہے۔",
