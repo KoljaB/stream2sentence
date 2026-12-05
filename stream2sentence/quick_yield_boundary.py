@@ -1154,6 +1154,7 @@ _EN_COMPANY_SUFFIX_CONTINUATIONS = {
     "ltd",
     "partner",
     "plc",
+    "şti",
 }
 
 _EN_STRONG_SENTENCE_STARTERS = {
@@ -1315,6 +1316,12 @@ def _is_mark(char):
     return unicodedata.category(char).startswith("M")
 
 
+def _casefold(text):
+    # "İ" (Turkish, Azerbaijani) casefolds to "i" plus U+0307, which would
+    # keep upper-case text such as "NİS." from matching the abbreviation "nis.".
+    return text.casefold().replace("i\u0307", "i")
+
+
 def _keep_english_abbreviation(abbreviation):
     abbreviation = abbreviation.casefold()
     if abbreviation in {"ok.", "okay."}:
@@ -1334,7 +1341,7 @@ def _language_detector_config(language):
     language_context = contexts["languages"][language]
 
     abbreviations = generic.get("abbreviations", []) + language_context.get("abbreviations", [])
-    abbreviations = [abbreviation.casefold() for abbreviation in abbreviations]
+    abbreviations = [_casefold(abbreviation) for abbreviation in abbreviations]
     if language == "en":
         abbreviations.extend(_EN_EXTRA_ABBREVIATIONS)
         abbreviations = [
@@ -1707,7 +1714,7 @@ class QuickYieldBoundaryDetector:
         return REJECT if self._continues_token(next_char) else SPLIT
 
     def _matching_abbreviation(self, text):
-        folded = text.casefold()
+        folded = _casefold(text)
         dotted_text = folded.replace("۔", ".") if self.language == "ur" else folded
         for abbreviation in self.abbreviations:
             # Normalize known multi-dot abbreviations, including mixed punctuation.
@@ -2301,7 +2308,7 @@ class QuickYieldBoundaryDetector:
 
     @staticmethod
     def _normalize_phrase_token(token):
-        return token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?").casefold().replace(
+        return _casefold(token.strip(_OPENING_MARKS + _CLOSING_MARKS + ".,;:!?")).replace(
             "\u2018",
             "'",
         ).replace(
