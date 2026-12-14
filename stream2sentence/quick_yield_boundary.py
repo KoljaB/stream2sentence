@@ -1676,7 +1676,8 @@ class QuickYieldBoundaryDetector:
     def _classify_comma(self, buffer, delimiter_index, next_char):
         previous = self._previous_char(buffer, delimiter_index)
 
-        if self._previous_non_closing_char(buffer, delimiter_index) in _TERMINAL_MARKS:
+        previous_visible = self._previous_non_closing_char(buffer, delimiter_index)
+        if previous_visible and previous_visible in _TERMINAL_MARKS:
             return REJECT
 
         if previous and previous.isdigit():
