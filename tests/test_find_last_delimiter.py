@@ -1,6 +1,5 @@
 """find_last_delimiter must find valid split points, and only valid ones."""
 import unittest
-from unittest import mock
 
 import stream2sentence.stream2sentence_time_based as tb
 from stream2sentence.delimiter_ignore_prefixes import DELIMITER_IGNORE_PREFIXES
@@ -9,16 +8,8 @@ PREFERRED = [". ", "? ", "! ", "\n"]
 
 
 class FindLastDelimiterTests(unittest.TestCase):
-    def setUp(self):
-        # generate_sentences_time_based sets this global at runtime.
-        patcher = mock.patch.object(
-            tb, "delimiter_ignore_prefixes_global", set(DELIMITER_IGNORE_PREFIXES)
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def assert_split(self, text, expected):
-        index = tb.find_last_delimiter(text, PREFERRED)
+        index = tb.find_last_delimiter(text, PREFERRED, DELIMITER_IGNORE_PREFIXES)
         self.assertEqual(text[:index + 1] if index != -1 else None, expected)
 
     def test_trailing_abbreviation_does_not_mask_earlier_boundary(self):
@@ -90,10 +81,10 @@ class FindLastDelimiterTests(unittest.TestCase):
     def test_no_delimiter_or_blank_text(self):
         for text in ("", "no split point here", "\n"):
             with self.subTest(text=text):
-                self.assertIn(tb.find_last_delimiter(text, PREFERRED), (-1, 0))
+                self.assertIn(tb.find_last_delimiter(text, PREFERRED, DELIMITER_IGNORE_PREFIXES), (-1, 0))
 
     def test_overlapping_delimiter_occurrences(self):
-        self.assertEqual(tb.find_last_delimiter("a ***b", ["**"]), 3)
+        self.assertEqual(tb.find_last_delimiter("a ***b", ["**"], DELIMITER_IGNORE_PREFIXES), 3)
 
 
 if __name__ == "__main__":

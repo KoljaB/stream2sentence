@@ -7,9 +7,6 @@ from stream2sentence.delimiter_ignore_prefixes import DELIMITER_IGNORE_PREFIXES
 from stream2sentence.stream2sentence import _tokenize_sentences
 
 WORDS_PER_TOKEN = 0.75
-preferred_sentence_fragment_delimiters_global = []
-sentence_fragment_delimiters_global = []
-delimiter_ignore_prefixes_global = []
 
 def get_index_or_last(a_list, index):
     return a_list[index] if index < len(a_list) else a_list[-1]
@@ -19,7 +16,7 @@ def get_preceding_word(s, index):
     words = s[:index + 1].rsplit(None, 1)
     return words[-1].lstrip("([{\"'“‘*_") if words else ""
 
-def find_last_delimiter(s, delimiters):
+def find_last_delimiter(s, delimiters, delimiter_ignore_prefixes=DELIMITER_IGNORE_PREFIXES):
     last_index = -1
     for delimiter in delimiters:
         # Walk back from the last occurrence of the delimiter. A trailing
@@ -27,18 +24,12 @@ def find_last_delimiter(s, delimiters):
         # split point for the same delimiter.
         index = s.rfind(delimiter)
         while index > last_index:
-            if get_preceding_word(s, index) not in delimiter_ignore_prefixes_global:
+            if get_preceding_word(s, index) not in delimiter_ignore_prefixes:
                 last_index = index
                 break
             index = s.rfind(delimiter, 0, index + len(delimiter) - 1)
 
     return last_index
-
-def find_last_preferred_fragment_delimiter(s):
-    return find_last_delimiter(s, preferred_sentence_fragment_delimiters_global)
-
-def find_last_fragment_delimiter(s):
-    return find_last_delimiter(s, sentence_fragment_delimiters_global)
 
 def get_num_words(s):
     return len(s.split())
@@ -63,12 +54,17 @@ def is_output_long_enough(output, min_output_length):
     num_words = get_num_words(output)
     return (num_words >= min_output_length)
 
-def get_fragment(llm_buffer, min_output_length):
-    delimiter_index = find_last_preferred_fragment_delimiter(llm_buffer)
+def get_fragment(llm_buffer, min_output_length,
+                 preferred_delimiters, delimiters, delimiter_ignore_prefixes):
+    delimiter_index = find_last_delimiter(
+        llm_buffer, preferred_delimiters, delimiter_ignore_prefixes
+    )
     if delimiter_index != -1 and is_output_long_enough(llm_buffer[:delimiter_index], min_output_length):
         return llm_buffer[:delimiter_index + 1]
     
-    delimiter_index = find_last_fragment_delimiter(llm_buffer)
+    delimiter_index = find_last_delimiter(
+        llm_buffer, delimiters, delimiter_ignore_prefixes
+    )
     if delimiter_index != -1 and is_output_long_enough(llm_buffer[:delimiter_index], min_output_length):
         return llm_buffer[:delimiter_index + 1]
     return ""
@@ -153,10 +149,11 @@ def generate_sentences_time_based(
         Iterator[str]: An iterator of complete sentences constructed from the
           input text stream.
     """
-    global preferred_sentence_fragment_delimiters_global, sentence_fragment_delimiters_global, delimiter_ignore_prefixes_global
-    preferred_sentence_fragment_delimiters_global = set(preferred_sentence_fragment_delimiters)
-    sentence_fragment_delimiters_global = set(sentence_fragment_delimiters)
-    delimiter_ignore_prefixes_global = set(delimiter_ignore_prefixes)
+    # Keep delimiter settings with this generator. Other streams can be started
+    # or resumed between yields and must not replace these settings.
+    preferred_delimiters = set(preferred_sentence_fragment_delimiters)
+    delimiters = set(sentence_fragment_delimiters)
+    ignore_prefixes = set(delimiter_ignore_prefixes)
     start_time = time.time()
     last_sentence_time = time.time()
     estimated_time_between_words = 1 / (target_tps * WORDS_PER_TOKEN)
@@ -216,7 +213,10 @@ def generate_sentences_time_based(
         if use_first_sentence:
             current_output = sentences_on_buffer[0]
         else:
-            current_fragment = get_fragment(llm_buffer, min_output_length)
+            current_fragment = get_fragment(
+                llm_buffer, min_output_length, preferred_delimiters,
+                delimiters, ignore_prefixes,
+            )
             if current_fragment != "":
                 current_output = current_fragment
         
